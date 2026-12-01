@@ -327,6 +327,15 @@
   }
   .length-badge:hover { border-color: var(--border-bright); color: var(--text); }
   .length-badge.has-value { color: var(--text); }
+  .ts-total {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dimmer);
+    margin-top: 6px;
+    padding-left: 2px;
+    white-space: nowrap;
+  }
 
   /* ── TIMESLOT LENGTH COLOUR TINTING ── */
   .ts-color-500m td { background: rgba(251, 146, 60, 0.08); }
@@ -881,6 +890,8 @@ const MG_TEMPLATE_TIMES = [
 ];
 // Every template time is created once per hali (10:00 Hali 1, 10:00 Hali 2, ...).
 const MG_HALI_OPTIONS = ["Hali 1", "Hali 2"];
+// Number of empty slots each M&G time gets on a new day.
+const MG_SLOTS_PER_TIME = 2;
 
 // ── STATE ─────────────────────────────────────────────────
 // IMPORTANT: each timeslot is now its own Firestore document, and each row
@@ -1115,7 +1126,9 @@ async function ensureDaySeeded(panel) {
     MG_HALI_OPTIONS.forEach((hali, h) => {
       const tsid = 'tpl_' + t.replace(':', '') + '_h' + (h + 1);
       batch.set(tsDocRef(panel, tsid), { time: t, length: hali });
-      batch.set(rowDocRef(panel, tsid, tsid + '_r1'), { pax: [0,0,0,0], more: '', order: 0 });
+      for (let r = 0; r < MG_SLOTS_PER_TIME; r++) {
+        batch.set(rowDocRef(panel, tsid, tsid + '_r' + (r + 1)), { pax: [0,0,0,0], more: '', order: r });
+      }
     });
   });
   await batch.commit();
@@ -1421,6 +1434,7 @@ function renderPanel(panel) {
         data-action="edit-length" data-panel="${panel}" data-tsid="${ts.id}">
         ${badgeLabel}
       </div>
+      ${isRides ? '' : `<div class="ts-total" title="Yhteensä tähän aikaan">(${timeslotTotal(ts, taken)})</div>`}
     </td>`;
     html += `<td colspan="3" style="padding:0;height:0;border:none;"></td>`;
     html += `</tr>`;
@@ -1551,6 +1565,13 @@ function dayTally(panel, taken) {
       (r.pax || []).forEach((v, i) => { if (i < 4) sum[i] += v || 0; });
     }));
   return panel === 'rides' ? sum.join('+') : paxTotal(sum);
+}
+
+// Total people in one time (all its slots), skipping rows held by a reservation.
+// skipRowid: leave one row out (used by the PAX popup to add the live input instead).
+function timeslotTotal(ts, taken, skipRowid) {
+  return Object.values(ts.rows).reduce((s, r) =>
+    (r.id === skipRowid || taken[rowKey(ts.id, r.id)]) ? s : s + paxTotal(r.pax), 0);
 }
 
 function paxTotal(pax) {
@@ -1772,8 +1793,14 @@ function openPaxPopup(panel, tsid, rowid) {
     </div>
     <div class="pax-total">Total: <span id="pax-total-val">${pax.reduce((a,b)=>a+b,0)}</span></div>`;
 
+  // M&G title: "PAX — Hali 1 — Yhteensä xx" (the whole time's total, updates as you change the number).
+  const othersTotal = isMg ? timeslotTotal(ts, computeReservations(panel), rowid) : 0;
+  const titleHtml = isMg
+    ? `PAX${ts.length ? ' — ' + esc(ts.length) : ''} — Yhteensä <span id="ts-total-live">${othersTotal + paxTotal(pax)}</span>`
+    : 'PAX';
+
   openOverlay(`
-    <div class="popup-title">PAX</div>
+    <div class="popup-title">${titleHtml}</div>
     ${paxFieldsHtml}
     ${reserveHtml}
     <div class="popup-actions">
@@ -1790,8 +1817,10 @@ function openPaxPopup(panel, tsid, rowid) {
   const readSingle = () => Math.max(0, parseInt(document.getElementById('pax-n').value) || 0);
   if (isMg) {
     const n = document.getElementById('pax-n');
-    document.getElementById('pax-minus').addEventListener('click', () => { n.value = Math.max(0, readSingle() - 1); });
-    document.getElementById('pax-plus').addEventListener('click', () => { n.value = readSingle() + 1; });
+    const updateLive = () => { document.getElementById('ts-total-live').textContent = othersTotal + readSingle(); };
+    document.getElementById('pax-minus').addEventListener('click', () => { n.value = Math.max(0, readSingle() - 1); updateLive(); });
+    document.getElementById('pax-plus').addEventListener('click', () => { n.value = readSingle() + 1; updateLive(); });
+    n.addEventListener('input', updateLive);
     n.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('popup-confirm').click(); });
   } else {
     [0,1,2,3].forEach(i => {
