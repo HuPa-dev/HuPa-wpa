@@ -139,6 +139,21 @@
   /* Locked: header controls are dead (also made inert in JS) */
   body.locked .date-picker-wrap { pointer-events: none; opacity: 0.35; }
 
+  .update-btn {
+    display: none;
+    background: var(--yellow);
+    border: 1px solid var(--yellow);
+    color: #0a0e15;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .update-btn.show { display: inline-flex; }
+
   .sync-indicator {
     display: flex;
     align-items: center;
@@ -854,6 +869,7 @@
     <button class="date-nav-btn" id="next-day">&#8250;</button>
     <button class="today-btn" id="today-btn">TÄNÄÄN</button>
   </div>
+  <button class="update-btn" id="update-btn" title="Sivusta on uudempi versio">↻ Uusi versio — päivitä</button>
   <div class="sync-indicator">
     <div class="sync-dot" id="sync-dot"></div>
     <span id="sync-label">yhdistetään</span>
@@ -890,7 +906,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
   getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
-  getDocs, onSnapshot, writeBatch
+  getDocs, onSnapshot, writeBatch, waitForPendingWrites
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1944,8 +1960,86 @@ function openLengthPopup(panel, tsid) {
   });
 }
 
+// ── UPDATE CHECK (button only, never reloads by itself) ───
+// Every minute, and whenever the tab comes back into view, we quietly fetch
+// the live file (skipping all caches) and compare its code + styles with what's
+// running. If you've uploaded a new version, a yellow "Uusi versio" button
+// appears in the header. NOTHING reloads until someone taps it.
+// Offline the check just fails silently, so the page keeps working as a
+// local copy exactly like before.
+// No version number to remember to bump: any upload is detected.
+const ownFingerprint = fingerprint(document);
+
+function fingerprint(d) {
+  const css = [...d.querySelectorAll('style')].map(s => s.textContent).join('');
+  const js  = [...d.querySelectorAll('script[type="module"]')].map(s => s.textContent).join('');
+  return (css + js).replace(/\r/g, '');
+}
+
+// Returns the live file's fingerprint, or null if there's no connection.
+async function fetchLiveFingerprint() {
+  try {
+    const res = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return null;
+    return fingerprint(new DOMParser().parseFromString(await res.text(), 'text/html'));
+  } catch (e) { return null; }
+}
+
+async function checkForUpdate() {
+  const live = await fetchLiveFingerprint();
+  if (live && live !== ownFingerprint) updateBtn.classList.add('show');
+}
+
+const updateBtn = document.getElementById('update-btn');
+updateBtn.addEventListener('click', async () => {
+  updateBtn.disabled = true;
+  try {
+    // 1. Make sure we're online right now; otherwise a reload would blank the page.
+    if (!navigator.onLine || !(await fetchLiveFingerprint())) {
+      alert('Ei nettiyhteyttä. Päivitä vasta kun yhteys toimii, muuten sivu ei lataudu.');
+      return;
+    }
+    // 2. Save any half-typed notes, then wait until Firestore has stored every
+    //    pending change, so nothing filled in gets lost by the reload.
+    Object.values(debounceTimers).forEach(p => { clearTimeout(p.timer); p.fire(); });
+    const saved = await Promise.race([
+      waitForPendingWrites(db).then(() => true),
+      new Promise(r => setTimeout(() => r(false), 8000)),
+    ]);
+    if (!saved) {
+      alert('Kaikkia muutoksia ei ole vielä tallennettu. Odota hetki ja yritä uudelleen.');
+      return;
+    }
+    // 3. Reload a fresh copy, keeping the selected date and lock.
+    try {
+      sessionStorage.setItem('runko-date', currentDate);
+      sessionStorage.setItem('runko-locked', document.body.classList.contains('locked') ? '1' : '');
+    } catch (e) {}
+    location.replace(location.pathname + '?v=' + Date.now()); // unique ?v= skips every cache
+  } finally {
+    updateBtn.disabled = false;
+  }
+});
+
+setInterval(checkForUpdate, 60 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+});
+
+// After an update reload: return to the same date and lock state.
+try {
+  const savedDate = sessionStorage.getItem('runko-date');
+  if (savedDate) { currentDate = savedDate; dateInput.value = savedDate; }
+  if (sessionStorage.getItem('runko-locked')) document.getElementById('lock-btn').click();
+  sessionStorage.removeItem('runko-date');
+  sessionStorage.removeItem('runko-locked');
+  // Tidy the address bar (drop ?v=…) without reloading.
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+} catch (e) {}
+
 // ── INIT ──────────────────────────────────────────────────
 loadDay();
+checkForUpdate();
 </script>
 </body>
 </html>
