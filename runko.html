@@ -353,6 +353,29 @@
   .ts-color-hali2 td { background: rgba(244, 114, 182, 0.08); }
   .ts-color-hali2 td:first-child { border-left: 3px solid rgba(244, 114, 182, 0.6); }
 
+  /* ── M&G: gap between times ── */
+  .time-gap td {
+    padding: 0;
+    height: 14px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ── M&G: active / inactive hali (colour only, both stay usable) ── */
+  .ts-color-hali1.hali-active .length-badge { border-color: rgb(45,212,191); color: var(--text); }
+  .ts-color-hali2.hali-active .length-badge { border-color: rgb(244,114,182); color: var(--text); }
+  .ts-color-hali1.hali-inactive td { background: rgba(45, 212, 191, 0.02); }
+  .ts-color-hali1.hali-inactive td:first-child { border-left-color: rgba(45, 212, 191, 0.18); }
+  .ts-color-hali2.hali-inactive td { background: rgba(244, 114, 182, 0.02); }
+  .ts-color-hali2.hali-inactive td:first-child { border-left-color: rgba(244, 114, 182, 0.18); }
+  .hali-inactive .time-badge,
+  .hali-inactive .length-badge,
+  .hali-inactive .ts-total,
+  .hali-inactive .pax-display,
+  .hali-inactive .more-input { opacity: 0.4; }
+  .hali-inactive .more-input:focus { opacity: 1; } /* full brightness while typing */
+
   /* Length picker popup */
   .length-options {
     display: grid;
@@ -892,6 +915,9 @@ const MG_TEMPLATE_TIMES = [
 const MG_HALI_OPTIONS = ["Hali 1", "Hali 2"];
 // Number of empty slots each M&G time gets on a new day.
 const MG_SLOTS_PER_TIME = 2;
+// Hali 1 is the "active" (fill this one) hali until it has this many people,
+// then Hali 2 becomes active. Only changes colours — both stay fully usable.
+const MG_HALI1_LIMIT = 15;
 
 // ── STATE ─────────────────────────────────────────────────
 // IMPORTANT: each timeslot is now its own Firestore document, and each row
@@ -1417,10 +1443,21 @@ function renderPanel(panel) {
     html += `<tr><td colspan="5"><div class="empty-state">Ei aikoja vielä.<br>Klikkaa + ajan lisäämiseksi.</div></td></tr>`;
   }
 
+  // M&G: per time, which hali is "active" (Hali 1 until it reaches MG_HALI1_LIMIT, then Hali 2).
+  const isHali = v => v === 'Hali 1' || v === 'Hali 2';
+  const activeHali = {}; // time -> 'Hali 1' | 'Hali 2'
+  if (!isRides) {
+    const h1 = {};
+    sorted.forEach(ts => { if (ts.length === 'Hali 1') h1[ts.time] = (h1[ts.time] || 0) + timeslotTotal(ts, taken); });
+    sorted.forEach(ts => { if (isHali(ts.length)) activeHali[ts.time] = (h1[ts.time] || 0) < MG_HALI1_LIMIT ? 'Hali 1' : 'Hali 2'; });
+  }
+
   sorted.forEach((ts, idx) => {
     const rows = sortedRows(ts);
     const lenVal = ts.length || '';
-    const colorClass = lengthColorClass(lenVal);
+    const haliClass = !isRides && isHali(lenVal) && activeHali[ts.time]
+      ? (activeHali[ts.time] === lenVal ? 'hali-active' : 'hali-inactive') : '';
+    const colorClass = lengthColorClass(lenVal) + (haliClass ? ' ' + haliClass : '');
     const badgeLabel = lenVal && lenVal !== '-' ? lenVal : '<span style="opacity:0.35">—</span>';
 
     html += `<tr class="timeslot-header-row ${colorClass}" data-tsid="${ts.id}">`;
@@ -1489,7 +1526,12 @@ function renderPanel(panel) {
     }
 
     if (idx < sorted.length - 1) {
-      html += `<tr><td colspan="5" style="padding:0"><div class="timeslot-separator"></div></td></tr>`;
+      // M&G: a thick dark gap where the time changes, so Hali 1 + Hali 2 of one time sit together.
+      if (!isRides && sorted[idx + 1].time !== ts.time) {
+        html += `<tr class="time-gap"><td colspan="5"></td></tr>`;
+      } else {
+        html += `<tr><td colspan="5" style="padding:0"><div class="timeslot-separator"></div></td></tr>`;
+      }
     }
   });
 
