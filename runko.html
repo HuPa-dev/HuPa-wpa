@@ -1334,7 +1334,31 @@ function structureSig(panel) {
       .sort((a, b) => a.id.localeCompare(b.id))
       .map(ts => [ts.id, ts.time, ts.length,
         Object.values(ts.rows).sort((a, b) => a.id.localeCompare(b.id)).map(r => [r.id, r.pax, r.done, r.order, r.reserve])])
-  );
+  ) + '|' + pastKey(panel);
+}
+
+// ── PAST M&G TIMES ───────────────────────────────────────
+// A M&G time counts as "past" once the device clock is beyond its minute
+// (10:00 turns past at 10:01). Viewing an earlier day → every time is past,
+// a later day → none. Uses the device's LOCAL date and time.
+function localTodayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function isTimePast(time) {
+  const today = localTodayStr();
+  if (currentDate < today) return true;
+  if (currentDate > today) return false;
+  const [h, m] = (time || '').split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return false;
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes() > h * 60 + m;
+}
+// Which M&G times are past right now — part of the render signature, so the
+// panel redraws on its own when a time ticks over (checked every 15 s below).
+function pastKey(panel) {
+  if (panel !== 'mg') return '';
+  return Object.values(state.mg.timeslots).filter(ts => isTimePast(ts.time)).map(ts => ts.id).sort().join(',');
 }
 
 // ── ORDERING + RESERVATIONS ──────────────────────────────
@@ -1471,8 +1495,11 @@ function renderPanel(panel) {
   sorted.forEach((ts, idx) => {
     const rows = sortedRows(ts);
     const lenVal = ts.length || '';
-    const haliClass = !isRides && isHali(lenVal) && activeHali[ts.time]
-      ? (activeHali[ts.time] === lenVal ? 'hali-active' : 'hali-inactive') : '';
+    // Past times: both halis inactive. Otherwise the 15-person rule decides.
+    const haliClass = isRides ? ''
+      : isTimePast(ts.time) ? 'hali-inactive'
+      : isHali(lenVal) && activeHali[ts.time]
+        ? (activeHali[ts.time] === lenVal ? 'hali-active' : 'hali-inactive') : '';
     const colorClass = lengthColorClass(lenVal) + (haliClass ? ' ' + haliClass : '');
     const badgeLabel = lenVal && lenVal !== '-' ? lenVal : '<span style="opacity:0.35">—</span>';
 
@@ -2036,6 +2063,10 @@ try {
   // Tidy the address bar (drop ?v=…) without reloading.
   if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 } catch (e) {}
+
+// Redraw M&G when a time passes. renderPanel only rebuilds if something
+// actually changed, and waits if someone is typing.
+setInterval(() => { if (lastSig.mg !== null) renderPanel('mg'); }, 15 * 1000);
 
 // ── INIT ──────────────────────────────────────────────────
 loadDay();
