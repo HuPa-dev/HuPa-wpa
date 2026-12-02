@@ -154,6 +154,30 @@
   }
   .update-btn.show { display: inline-flex; }
 
+  /* ── MOBILE HEADER: wraps onto 2+ rows instead of running off-screen ── */
+  @media (max-width: 820px) {
+    .header {
+      flex-wrap: wrap;
+      gap: 8px 10px;
+      padding: 10px 12px;
+    }
+    /* Row 1: title, LUKKO, (update), sync status pushed right */
+    .sync-indicator { margin-left: auto; }
+    /* Row 2: copy + date controls on their own full-width line */
+    .date-picker-wrap {
+      order: 10;
+      width: 100%;
+      margin-left: 0;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .copy-wrap { margin-right: 0; flex-wrap: wrap; }
+    #date-input { flex: 1 1 120px; min-width: 0; }
+    .upd-long { display: none; }          /* shorter "↻ päivitä" on phones */
+    /* The header is pinned, so push the page down by its real height (set in JS). */
+    body { padding-top: var(--header-h, 0px); }
+  }
+
   .sync-indicator {
     display: flex;
     align-items: center;
@@ -869,7 +893,7 @@
     <button class="date-nav-btn" id="next-day">&#8250;</button>
     <button class="today-btn" id="today-btn">TÄNÄÄN</button>
   </div>
-  <button class="update-btn" id="update-btn" title="Sivusta on uudempi versio">↻ Uusi versio — päivitä</button>
+  <button class="update-btn" id="update-btn" title="Sivusta on uudempi versio">↻&nbsp;<span class="upd-long">Uusi versio —&nbsp;</span>päivitä</button>
   <div class="sync-indicator">
     <div class="sync-dot" id="sync-dot"></div>
     <span id="sync-label">yhdistetään</span>
@@ -971,6 +995,14 @@ function rowsCollection(panel, tsid) {
 function rowDocRef(panel, tsid, rowid) {
   return doc(db, 'schedules', currentDate + '_' + panel, 'timeslots', tsid, 'rows', rowid);
 }
+
+// ── HEADER HEIGHT ─────────────────────────────────────────
+// Keeps --header-h equal to the pinned header's real height (it grows when it
+// wraps onto more rows on mobile, or when the update / copy buttons appear).
+const headerEl = document.querySelector('.header');
+const setHeaderH = () => document.documentElement.style.setProperty('--header-h', headerEl.offsetHeight + 'px');
+new ResizeObserver(setHeaderH).observe(headerEl);
+setHeaderH();
 
 // ── SYNC INDICATOR ────────────────────────────────────────
 const syncDot = document.getElementById('sync-dot');
