@@ -930,7 +930,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
   getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
-  getDocs, onSnapshot, writeBatch, waitForPendingWrites
+  getDocs, getDocsFromServer, runTransaction, onSnapshot, writeBatch, waitForPendingWrites
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1181,31 +1181,55 @@ async function loadDay() {
   document.getElementById('rides-content').innerHTML = '<div class="loading-state"><div class="spinner"></div>lataa</div>';
   document.getElementById('mg-content').innerHTML = '<div class="loading-state"><div class="spinner"></div>lataa</div>';
 
-  await ensureDaySeeded('mg');
-  // rides panel starts with zero timeslots — nothing to seed there.
-
   listeners.rides = attachPanelListeners('rides');
   listeners.mg    = attachPanelListeners('mg');
+
+  // Fill a brand-new day with the M&G template (rides starts empty).
+  // Runs in the background; the listeners above show the result.
+  ensureDaySeeded('mg');
 }
 
-async function ensureDaySeeded(panel) {
-  const snap = await getDocs(tsCollection(panel));
-  if (!snap.empty) return;
-  if (panel !== 'mg') return;
+// Coming back online: if this day's M&G is still empty, try seeding again.
+window.addEventListener('online', () => {
+  if (Object.keys(state.mg.timeslots).length === 0) ensureDaySeeded('mg');
+});
 
-  // Fixed document IDs: if two people open a brand-new day at the same moment,
-  // both write the same documents instead of creating a doubled schedule.
-  const batch = writeBatch(db);
-  MG_TEMPLATE_TIMES.forEach(t => {
-    MG_HALI_OPTIONS.forEach((hali, h) => {
-      const tsid = 'tpl_' + t.replace(':', '') + '_h' + (h + 1);
-      batch.set(tsDocRef(panel, tsid), { time: t, length: hali });
-      for (let r = 0; r < MG_SLOTS_PER_TIME; r++) {
-        batch.set(rowDocRef(panel, tsid, tsid + '_r' + (r + 1)), { pax: [0,0,0,0], more: '', order: r });
-      }
+// SAFETY: this must never overwrite a day that already has data.
+//  1. "Is the day empty?" is asked from the SERVER only. Offline / bad
+//     connection → that fails and we simply don't seed (no queued writes that
+//     could land later, which is what wiped M&G before).
+//  2. The template is written in a transaction that first re-checks that none
+//     of the template slots exist. Transactions only run online, and if
+//     another device seeded in the meantime, this one backs off.
+async function ensureDaySeeded(panel) {
+  if (panel !== 'mg') return;
+  const date = currentDate; // captured: a date switch mid-way can't redirect the writes
+  const tsCol = collection(db, 'schedules', date + '_' + panel, 'timeslots');
+
+  let snap;
+  try { snap = await getDocsFromServer(tsCol); }
+  catch (e) { return; } // offline: don't guess, don't seed
+  if (!snap.empty) return;
+
+  const tpl = [];
+  MG_TEMPLATE_TIMES.forEach(t => MG_HALI_OPTIONS.forEach((hali, h) =>
+    tpl.push({ tsid: 'tpl_' + t.replace(':', '') + '_h' + (h + 1), time: t, hali })));
+
+  try {
+    await runTransaction(db, async tx => {
+      const refs = tpl.map(x => doc(tsCol, x.tsid));
+      const existing = await Promise.all(refs.map(r => tx.get(r)));
+      if (existing.some(d => d.exists())) return; // already seeded by someone else
+      tpl.forEach((x, i) => {
+        tx.set(refs[i], { time: x.time, length: x.hali });
+        for (let r = 0; r < MG_SLOTS_PER_TIME; r++) {
+          tx.set(doc(tsCol, x.tsid, 'rows', x.tsid + '_r' + (r + 1)), { pax: [0,0,0,0], more: '', order: r });
+        }
+      });
     });
-  });
-  await batch.commit();
+  } catch (e) {
+    console.error('M&G seeding skipped:', e);
+  }
 }
 
 // ── REAL-TIME LISTENERS ───────────────────────────────────
@@ -2012,9 +2036,10 @@ function openLengthPopup(panel, tsid) {
 
   popup.querySelectorAll('.length-option').forEach(opt => {
     opt.addEventListener('click', async () => {
-      const val = opt.dataset.val;
+      const val = opt.dataset.val === '-' ? '' : opt.dataset.val;
       closeOverlay();
-      await writeTimeslotField(panel, tsid, 'length', val === '-' ? '' : val);
+      if (val === current) return; // same choice → nothing to save
+      await writeTimeslotField(panel, tsid, 'length', val);
     });
   });
 }
