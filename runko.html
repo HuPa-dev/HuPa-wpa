@@ -1503,7 +1503,7 @@ function reserveInfo(panel, tsid, rowid) {
     const mine = t && t.srcKey === srcKey;
     if (!mine && (t || !isRowEmpty(row))) break;
     targets.push({
-      label: `${ts.time}${ts.length ? ' ' + ts.length : ''} · slotti ${slotNo}`,
+      label: `${ts.time}${ts.length ? ' ' + (HALI_LABELS[ts.length] ? HALI_LABELS[ts.length].replace('&amp;', '&') : ts.length) : ''} · slotti ${slotNo}`,
       html: `${ts.time}${ts.length ? ' ' + haliChip(ts.length) : ''} · slotti ${slotNo}`,
       otherTime: ts.id !== tsid, // spills over into a later time
     });
@@ -1588,7 +1588,7 @@ function renderPanel(panel) {
       : isHali(lenVal) && activeHali[ts.time]
         ? (activeHali[ts.time] === lenVal ? 'hali-active' : 'hali-inactive') : '';
     const colorClass = lengthColorClass(lenVal) + (haliClass ? ' ' + haliClass : '');
-    const badgeLabel = lenVal && lenVal !== '-' ? lenVal : '<span style="opacity:0.35">—</span>';
+    const badgeLabel = lenVal && lenVal !== '-' ? lenLabel(lenVal) : '<span style="opacity:0.35">—</span>';
 
     html += `<tr class="timeslot-header-row ${colorClass}" data-tsid="${ts.id}">`;
     html += `<td class="time-cell" rowspan="${Math.max(rows.length, 1) + 1}">
@@ -1748,10 +1748,16 @@ function timeslotTotal(ts, taken, skipRowid) {
 
 // "Hali 1" / "Hali 2" as a coloured chip (blue / green). Anything else → plain text.
 function haliChip(v) {
-  if (v === 'Hali 1') return '<span class="hali-chip h1">Hali 1</span>';
-  if (v === 'Hali 2') return '<span class="hali-chip h2">Hali 2</span>';
+  if (v === 'Hali 1') return '<span class="hali-chip h1">' + HALI_LABELS['Hali 1'] + '</span>';
+  if (v === 'Hali 2') return '<span class="hali-chip h2">' + HALI_LABELS['Hali 2'] + '</span>';
   return esc(v || '');
 }
+
+// What people SEE for a stored length/hali value. Firebase keeps "Hali 1" /
+// "Hali 2" (so old days, colours and the 15-person rule keep working);
+// only the on-screen name changes.
+const HALI_LABELS = { 'Hali 1': 'M&amp;G Blue', 'Hali 2': 'M&amp;G Green' };
+function lenLabel(v) { return HALI_LABELS[v] || esc(v || ''); }
 
 function paxTotal(pax) {
   return (pax || [0,0,0,0]).reduce((a, b) => a + (b || 0), 0);
@@ -2061,7 +2067,7 @@ function openLengthPopup(panel, tsid) {
     <div class="length-options ${isMg ? 'hali' : ''}">
       ${options.map(v => `
         <div class="length-option ${current === v || (v === '-' && !current) ? 'selected' : ''}" data-val="${v}">
-          ${v === '-' ? (isMg ? '— tyhjä' : '— ei pituutta') : v}
+          ${v === '-' ? (isMg ? '— tyhjä' : '— ei pituutta') : lenLabel(v)}
         </div>
       `).join('')}
     </div>
