@@ -21,6 +21,9 @@
     --red: #f87171;
     --green: #4ade80;
     --yellow: #fbbf24;
+    /* Hali colour coding — same blue / green as 2km / 1km on the rides side */
+    --hali1: 96, 165, 250;   /* Hali 1 = SININEN */
+    --hali2: 74, 222, 128;   /* Hali 2 = VIHREÄ */
     --radius: 6px;
     --mono: 'Chivo Mono', monospace;
     --sans: 'IBM Plex Sans', sans-serif;
@@ -387,10 +390,10 @@
   .ts-color-5km td:first-child { border-left: 3px solid rgba(248, 113, 113, 0.55); }
   .ts-color-tauko td { background: rgba(194, 113, 248, 0.08); }
   .ts-color-tauko td:first-child { border-left: 3px solid rgba(172, 113, 248, 0.55); }
-  .ts-color-hali1 td { background: rgba(45, 212, 191, 0.08); }
-  .ts-color-hali1 td:first-child { border-left: 3px solid rgba(45, 212, 191, 0.6); }
-  .ts-color-hali2 td { background: rgba(244, 114, 182, 0.08); }
-  .ts-color-hali2 td:first-child { border-left: 3px solid rgba(244, 114, 182, 0.6); }
+  .ts-color-hali1 td { background: rgba(var(--hali1), 0.08); }
+  .ts-color-hali1 td:first-child { border-left: 3px solid rgba(var(--hali1), 0.6); }
+  .ts-color-hali2 td { background: rgba(var(--hali2), 0.08); }
+  .ts-color-hali2 td:first-child { border-left: 3px solid rgba(var(--hali2), 0.6); }
 
   /* ── M&G: gap between times ── */
   .time-gap td {
@@ -402,12 +405,12 @@
   }
 
   /* ── M&G: active / inactive hali (colour only, both stay usable) ── */
-  .ts-color-hali1.hali-active .length-badge { border-color: rgb(45,212,191); color: var(--text); }
-  .ts-color-hali2.hali-active .length-badge { border-color: rgb(244,114,182); color: var(--text); }
-  .ts-color-hali1.hali-inactive td { background: rgba(45, 212, 191, 0.02); }
-  .ts-color-hali1.hali-inactive td:first-child { border-left-color: rgba(45, 212, 191, 0.18); }
-  .ts-color-hali2.hali-inactive td { background: rgba(244, 114, 182, 0.02); }
-  .ts-color-hali2.hali-inactive td:first-child { border-left-color: rgba(244, 114, 182, 0.18); }
+  .ts-color-hali1.hali-active .length-badge { border-color: rgb(var(--hali1)); color: var(--text); }
+  .ts-color-hali2.hali-active .length-badge { border-color: rgb(var(--hali2)); color: var(--text); }
+  .ts-color-hali1.hali-inactive td { background: rgba(var(--hali1), 0.02); }
+  .ts-color-hali1.hali-inactive td:first-child { border-left-color: rgba(var(--hali1), 0.18); }
+  .ts-color-hali2.hali-inactive td { background: rgba(var(--hali2), 0.02); }
+  .ts-color-hali2.hali-inactive td:first-child { border-left-color: rgba(var(--hali2), 0.18); }
   .hali-inactive .time-badge,
   .hali-inactive .length-badge,
   .hali-inactive .ts-total,
@@ -446,8 +449,35 @@
   .length-option[data-val="tauko"].selected  { background: rgb(133, 73, 168); border-color: rgb(148, 82, 192); }
   .length-options.hali { grid-template-columns: 1fr 1fr; }
   .length-options.hali .length-option[data-val="-"] { grid-column: span 2; }
-  .length-option[data-val="Hali 1"].selected { background: rgb(45,212,191);  border-color: rgb(45,212,191); }
-  .length-option[data-val="Hali 2"].selected { background: rgb(244,114,182); border-color: rgb(244,114,182); }
+  .length-option[data-val="Hali 1"].selected { background: rgb(var(--hali1));  border-color: rgb(var(--hali1)); }
+  .length-option[data-val="Hali 2"].selected { background: rgb(var(--hali2)); border-color: rgb(var(--hali2)); }
+
+
+  /* Hali badge in the table is always in its own colour */
+  .ts-color-hali1 .length-badge { color: rgb(var(--hali1)); border-color: rgba(var(--hali1), 0.45); }
+  .ts-color-hali2 .length-badge { color: rgb(var(--hali2)); border-color: rgba(var(--hali2), 0.45); }
+  .ts-color-hali1.hali-active .length-badge { background: rgba(var(--hali1), 0.15); color: rgb(var(--hali1)); }
+  .ts-color-hali2.hali-active .length-badge { background: rgba(var(--hali2), 0.15); color: rgb(var(--hali2)); }
+
+  /* Hali picker: options are coloured even before they're picked */
+  .length-option[data-val="Hali 1"] { color: rgb(var(--hali1)); border-color: rgba(var(--hali1), 0.45); background: rgba(var(--hali1), 0.08); }
+  .length-option[data-val="Hali 2"] { color: rgb(var(--hali2)); border-color: rgba(var(--hali2), 0.45); background: rgba(var(--hali2), 0.08); }
+  .length-option[data-val="Hali 1"]:hover { border-color: rgb(var(--hali1)); }
+  .length-option[data-val="Hali 2"]:hover { border-color: rgb(var(--hali2)); }
+  .length-option[data-val="Hali 1"].selected,
+  .length-option[data-val="Hali 2"].selected { color: #0a0e15; }
+
+  /* Coloured "Hali 1" / "Hali 2" chip used in popup titles */
+  .hali-chip {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-weight: 700;
+    color: #0a0e15;
+    letter-spacing: 0.05em;
+  }
+  .hali-chip.h1 { background: rgb(var(--hali1)); }
+  .hali-chip.h2 { background: rgb(var(--hali2)); }
 
   /* ── SUB-ROWS ── */
   .subrow td {
@@ -1474,6 +1504,7 @@ function reserveInfo(panel, tsid, rowid) {
     if (!mine && (t || !isRowEmpty(row))) break;
     targets.push({
       label: `${ts.time}${ts.length ? ' ' + ts.length : ''} · slotti ${slotNo}`,
+      html: `${ts.time}${ts.length ? ' ' + haliChip(ts.length) : ''} · slotti ${slotNo}`,
       otherTime: ts.id !== tsid, // spills over into a later time
     });
   }
@@ -1715,6 +1746,13 @@ function timeslotTotal(ts, taken, skipRowid) {
     (r.id === skipRowid || taken[rowKey(ts.id, r.id)]) ? s : s + paxTotal(r.pax), 0);
 }
 
+// "Hali 1" / "Hali 2" as a coloured chip (blue / green). Anything else → plain text.
+function haliChip(v) {
+  if (v === 'Hali 1') return '<span class="hali-chip h1">Hali 1</span>';
+  if (v === 'Hali 2') return '<span class="hali-chip h2">Hali 2</span>';
+  return esc(v || '');
+}
+
 function paxTotal(pax) {
   return (pax || [0,0,0,0]).reduce((a, b) => a + (b || 0), 0);
 }
@@ -1821,7 +1859,7 @@ function openEditTimeslotPopup(panel, tsid) {
   const accentClass = isMg ? 'mg' : '';
 
   openOverlay(`
-    <div class="popup-title">Muokkaa aikaa — ${ts.time}</div>
+    <div class="popup-title">Muokkaa aikaa — ${ts.time}${isMg && ts.length ? ' — ' + haliChip(ts.length) : ''}</div>
     <div class="popup-field">
       <label class="popup-label">Aloitusaika</label>
       <input class="popup-input" id="edit-time" type="time" value="${ts.time}">
@@ -1937,7 +1975,7 @@ function openPaxPopup(panel, tsid, rowid) {
   // M&G title: "PAX — Hali 1 — Yhteensä xx" (the whole time's total, updates as you change the number).
   const othersTotal = isMg ? timeslotTotal(ts, computeReservations(panel), rowid) : 0;
   const titleHtml = isMg
-    ? `PAX${ts.length ? ' — ' + esc(ts.length) : ''} — Yhteensä <span id="ts-total-live">${othersTotal + paxTotal(pax)}</span>`
+    ? `PAX${ts.length ? ' — ' + haliChip(ts.length) : ''} — Yhteensä <span id="ts-total-live">${othersTotal + paxTotal(pax)}</span>`
     : 'PAX';
 
   openOverlay(`
@@ -1980,8 +2018,8 @@ function openPaxPopup(panel, tsid, rowid) {
     else if (reserve > 0) {
       const picked = info.targets.slice(0, reserve);
       hint.innerHTML = 'Varataan:<br>' + picked.map(t => t.otherTime
-        ? `<span class="reserve-next">→ ${esc(t.label)} (seuraava aika)</span>`
-        : esc(t.label)).join('<br>');
+        ? `<span class="reserve-next">→ ${t.html} (seuraava aika)</span>`
+        : t.html).join('<br>');
     }
     else hint.textContent = '';
   }
@@ -2019,7 +2057,7 @@ function openLengthPopup(panel, tsid) {
   const options = isMg ? ['-', ...MG_HALI_OPTIONS] : ['-', '500m', '1km', '2km', '5km', 'tauko'];
 
   openOverlay(`
-    <div class="popup-title">${isMg ? 'Hali' : 'Pituus'} — ${ts.time}</div>
+    <div class="popup-title">${isMg ? 'Hali' : 'Pituus'} — ${ts.time}${isMg && current ? ' — nyt ' + haliChip(current) : ''}</div>
     <div class="length-options ${isMg ? 'hali' : ''}">
       ${options.map(v => `
         <div class="length-option ${current === v || (v === '-' && !current) ? 'selected' : ''}" data-val="${v}">
